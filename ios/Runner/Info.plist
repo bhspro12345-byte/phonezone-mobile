@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Test</string>
+	<string>BHS POS</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>test</string>
+	<string>BHS POS</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -26,12 +26,21 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>BHS POS se connecte au serveur local de votre magasin sur le réseau Wi-Fi.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>PhoneZone nécessite l'accès à la caméra pour scanner les QR codes, codes-barres et prendre des photos de produits.</string>
+	<string>BHS POS nécessite l'accès à la caméra pour scanner les QR codes, codes-barres et prendre des photos de produits.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>PhoneZone nécessite l'accès à la galerie photo pour sélectionner des images de produits.</string>
+	<string>BHS POS nécessite l'accès à la galerie photo pour sélectionner des images de produits.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>PhoneZone nécessite l'autorisation d'enregistrer des photos dans la galerie.</string>
+	<string>BHS POS nécessite l'autorisation d'enregistrer des photos dans la galerie.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

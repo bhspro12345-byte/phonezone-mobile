@@ -27,6 +27,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
   final _stockController = TextEditingController();
   final _minStockController = TextEditingController(text: '5');
   final _tvaController = TextEditingController(text: '0');
+  final _baseUnitLabelController = TextEditingController();
+
+  String _unit = 'PIECE';
+  final List<ProductPackagingItem> _packagings = [];
 
   List<CategoryItem> _categories = const [];
   int? _categoryId;
@@ -67,6 +71,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
       _minStockController.text = _fmt(p.minStockAlert);
       _tvaController.text = _fmt(p.tvaRate);
       _categoryId = p.categoryId;
+      _unit = p.unit;
+      _baseUnitLabelController.text = p.baseUnitLabel ?? '';
+      _packagings.addAll(p.packagings);
       _photoPath = p.imagePath;
     }
   }
@@ -95,6 +102,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _stockController.dispose();
     _minStockController.dispose();
     _tvaController.dispose();
+    _baseUnitLabelController.dispose();
     super.dispose();
   }
 
@@ -150,6 +158,22 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final purchasePrice = _parseNumber(_purchaseController.text) ?? 0.0;
+    final sellingPrice = _parseNumber(_sellingController.text) ?? 0.0;
+    final minSellingPrice = _parseNumber(_minSellingController.text) ?? 0.0;
+
+    if (purchasePrice > 0) {
+      if (sellingPrice < purchasePrice) {
+        setState(() => _error = 'Vente à perte interdite : le prix de vente ne peut pas être inférieur au prix d\'achat (${purchasePrice.toStringAsFixed(3)} DT).');
+        return;
+      }
+      if (minSellingPrice > 0 && minSellingPrice < purchasePrice) {
+        setState(() => _error = 'Vente à perte interdite : le prix minimum ne peut pas être inférieur au prix d\'achat (${purchasePrice.toStringAsFixed(3)} DT).');
+        return;
+      }
+    }
+
     if (_submitting) return;
 
     setState(() {
@@ -175,6 +199,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         minSellingPrice: _parseNumber(_minSellingController.text),
         minStockAlert: _parseNumber(_minStockController.text),
         tvaRate: _parseNumber(_tvaController.text),
+        unit: _unit,
+        baseUnitLabel: _baseUnitLabelController.text.trim(),
+        packagings: _packagings,
         imagePath: photoPath,
       );
     } else {
@@ -189,6 +216,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         stockQuantity: _parseNumber(_stockController.text) ?? 0,
         minStockAlert: _parseNumber(_minStockController.text) ?? 0,
         tvaRate: _parseNumber(_tvaController.text) ?? 0,
+        unit: _unit,
+        baseUnitLabel: _baseUnitLabelController.text.trim(),
+        packagings: _packagings,
         imagePath: photoPath,
       );
     }
@@ -201,6 +231,105 @@ class _AddProductScreenState extends State<AddProductScreen> {
       return;
     }
     setState(() => _error = result['error']?.toString() ?? 'Erreur lors de l\'enregistrement');
+  }
+
+  Future<void> _openPackagingDialog({int? editIndex, ProductPackagingItem? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final factorCtrl = TextEditingController(
+      text: existing != null ? existing.conversionFactor.toString() : '',
+    );
+    final priceCtrl = TextEditingController(
+      text: existing != null ? existing.sellingPrice.toStringAsFixed(3) : '',
+    );
+    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
+    final dlgKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<ProductPackagingItem>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: Text(
+          existing == null ? 'Ajouter un mode de vente' : 'Modifier mode de vente',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+        ),
+        content: Form(
+          key: dlgKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: _dialogDecoration('Nom (ex: Paquet, EN KG) *'),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Nom requis' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: factorCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: _dialogDecoration('Facteur conversion (ex: 20 ou 0.8) *'),
+                  validator: (v) {
+                    final d = double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+                    return (d == null || d <= 0) ? 'Facteur > 0 requis' : null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: priceCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: _dialogDecoration('Prix vente HT (DT) *'),
+                  validator: (v) {
+                    final d = double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+                    return (d == null || d < 0) ? 'Prix invalide' : null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: barcodeCtrl,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: _dialogDecoration('Code-barres (optionnel)'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Annuler', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5)),
+            onPressed: () {
+              if (!dlgKey.currentState!.validate()) return;
+              final factor = double.parse(factorCtrl.text.trim().replaceAll(',', '.'));
+              final price = double.parse(priceCtrl.text.trim().replaceAll(',', '.'));
+              Navigator.of(ctx).pop(ProductPackagingItem(
+                id: existing?.id,
+                name: nameCtrl.text.trim(),
+                conversionFactor: factor,
+                sellingPrice: price,
+                barcode: barcodeCtrl.text.trim().isEmpty ? null : barcodeCtrl.text.trim(),
+              ));
+            },
+            child: const Text('Enregistrer', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (saved != null && mounted) {
+      setState(() {
+        if (editIndex != null) {
+          _packagings[editIndex] = saved;
+        } else {
+          _packagings.add(saved);
+        }
+      });
+    }
   }
 
   Future<void> _adjustStock() async {
@@ -434,10 +563,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 controller: _sellingController,
                                 hint: 'Ex: 39.000',
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                validator: (v) =>
-                                    (v == null || (double.tryParse(v.trim().replaceAll(',', '.')) ?? -1) < 0)
-                                        ? 'Prix invalide'
-                                        : null,
+                                validator: (v) {
+                                  final clean = (v ?? '').trim().replaceAll(',', '.');
+                                  final val = double.tryParse(clean);
+                                  if (clean.isEmpty || val == null || val < 0) return 'Prix invalide';
+                                  if (_purchasePriceVal > 0 && val < _purchasePriceVal) {
+                                    return 'Vente à perte interdite (min ${_purchasePriceVal.toStringAsFixed(3)} DT)';
+                                  }
+                                  return null;
+                                },
                               ),
                             ],
                           ),
@@ -553,6 +687,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               _calcStat('Marge Brute', '${_marginVal.toStringAsFixed(1)} %', color: _marginVal >= 0 ? const Color(0xFF34D399) : const Color(0xFFF87171)),
                             ],
                           ),
+                          if (_purchasePriceVal > 0 && _profitVal < 0) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444).withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFFEF4444)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 18),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Vente à perte interdite ! Le prix de vente est inférieur au prix d\'achat.',
+                                      style: TextStyle(color: Color(0xFFFCA5A5), fontSize: 11, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -568,6 +725,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                 controller: _minSellingController,
                                 hint: '0.000',
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                validator: (v) {
+                                  final clean = (v ?? '').trim().replaceAll(',', '.');
+                                  if (clean.isEmpty) return null;
+                                  final val = double.tryParse(clean);
+                                  if (val == null || val < 0) return 'Prix min invalide';
+                                  if (_purchasePriceVal > 0 && val > 0 && val < _purchasePriceVal) {
+                                    return 'Prix min < achat (${_purchasePriceVal.toStringAsFixed(3)} DT)';
+                                  }
+                                  return null;
+                                },
                               ),
                             ],
                           ),
@@ -634,6 +801,131 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ),
                     ],
                     const SizedBox(height: 16),
+                    // ─── Unité de base & Conditionnements ───────────────────────
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Unité de base *'),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0F172A),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: ['PIECE', 'KG', 'LITRE', 'METRE'].contains(_unit) ? _unit : 'PIECE',
+                                    isExpanded: true,
+                                    dropdownColor: const Color(0xFF1E293B),
+                                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                                    items: const [
+                                      DropdownMenuItem(value: 'PIECE', child: Text('Pièce (pcs)')),
+                                      DropdownMenuItem(value: 'KG', child: Text('Kilogramme (kg)')),
+                                      DropdownMenuItem(value: 'LITRE', child: Text('Litre (L)')),
+                                      DropdownMenuItem(value: 'METRE', child: Text('Mètre (m)')),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) setState(() => _unit = v);
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Libellé unité (opt.)'),
+                              _field(
+                                controller: _baseUnitLabelController,
+                                hint: 'Ex: cigarette, canette',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _label('Autres modes de vente'),
+                        TextButton.icon(
+                          onPressed: () => _openPackagingDialog(),
+                          icon: const Icon(Icons.add_circle_outline, size: 18),
+                          label: const Text('Ajouter'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF818CF8),
+                            padding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_packagings.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          'Aucun conditionnement (vente en unité de base uniquement).',
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                        ),
+                      )
+                    else
+                      ..._packagings.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final pp = entry.value;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF334155)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      pp.name,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      '× ${pp.conversionFactor} · ${pp.sellingPrice.toStringAsFixed(3)} DT${pp.barcode != null && pp.barcode!.isNotEmpty ? ' · ${pp.barcode}' : ''}',
+                                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.edit, color: Color(0xFF818CF8), size: 18),
+                                onPressed: () => _openPackagingDialog(editIndex: idx, existing: pp),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Color(0xFFF87171), size: 18),
+                                onPressed: () => setState(() => _packagings.removeAt(idx)),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    const SizedBox(height: 16),
                     _label('Photo du produit'),
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -648,29 +940,39 @@ class _AddProductScreenState extends State<AddProductScreen> {
                               borderRadius: BorderRadius.circular(8),
                               child: Image.file(
                                 _pendingPhoto!,
-                                width: 46,
-                                height: 46,
+                                width: 52,
+                                height: 52,
                                 fit: BoxFit.cover,
+                              ),
+                            )
+                          else if (_photoPath != null && _photoPath!.isNotEmpty)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                _apiService.getImageUrl(_photoPath) ?? _photoPath!,
+                                width: 52,
+                                height: 52,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 52,
+                                  height: 52,
+                                  color: const Color(0xFF1E293B),
+                                  child: const Icon(Icons.image, color: Color(0xFF818CF8)),
+                                ),
                               ),
                             )
                           else
                             Container(
-                              width: 46,
-                              height: 46,
+                              width: 52,
+                              height: 52,
                               decoration: BoxDecoration(
-                                color: _photoPath != null
-                                    ? const Color(0xFF065F46).withValues(alpha: 0.4)
-                                    : const Color(0xFF1E293B),
+                                color: const Color(0xFF1E293B),
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: _photoPath != null
-                                      ? const Color(0xFF059669)
-                                      : const Color(0xFF334155),
-                                ),
+                                border: Border.all(color: const Color(0xFF334155)),
                               ),
-                              child: Icon(
-                                _photoPath != null ? Icons.check : Icons.image_not_supported_outlined,
-                                color: _photoPath != null ? const Color(0xFF34D399) : const Color(0xFF475569),
+                              child: const Icon(
+                                Icons.image_not_supported_outlined,
+                                color: Color(0xFF475569),
                                 size: 20,
                               ),
                             ),
@@ -790,7 +1092,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'Les prix sont en DT. Le produit sera enregistré directement dans PhoneZone.',
+                'Les prix sont en DT. Le produit sera enregistré directement dans BlueLedger.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
               ),
@@ -928,3 +1230,5 @@ class _AddProductScreenState extends State<AddProductScreen> {
     );
   }
 }
+
+

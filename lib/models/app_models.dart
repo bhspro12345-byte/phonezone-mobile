@@ -59,6 +59,40 @@ class DashboardSummary {
   }
 }
 
+class ProductPackagingItem {
+  final int? id;
+  final String name;
+  final double conversionFactor;
+  final double sellingPrice;
+  final String? barcode;
+
+  ProductPackagingItem({
+    this.id,
+    required this.name,
+    required this.conversionFactor,
+    required this.sellingPrice,
+    this.barcode,
+  });
+
+  factory ProductPackagingItem.fromJson(Map<String, dynamic> json) {
+    return ProductPackagingItem(
+      id: (json['id'] as num?)?.toInt(),
+      name: json['name']?.toString() ?? '',
+      conversionFactor: (json['conversionFactor'] as num?)?.toDouble() ?? 1.0,
+      sellingPrice: (json['sellingPrice'] as num?)?.toDouble() ?? 0.0,
+      barcode: json['barcode']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (id != null) 'id': id,
+        'name': name,
+        'conversionFactor': conversionFactor,
+        'sellingPrice': sellingPrice,
+        if (barcode != null && barcode!.isNotEmpty) 'barcode': barcode,
+      };
+}
+
 class ProductItem {
   final int id;
   final String name;
@@ -72,7 +106,12 @@ class ProductItem {
   final double tvaRate;
   final int? categoryId;
   final String category;
+  final String unit;
+  final String unitSymbol;
+  final String? baseUnitLabel;
+  final List<ProductPackagingItem> packagings;
   final String? imagePath;
+  final String? imageUrl;
   final bool active;
 
   ProductItem({
@@ -88,7 +127,12 @@ class ProductItem {
     this.tvaRate = 0.0,
     required this.categoryId,
     required this.category,
+    this.unit = 'PIECE',
+    this.unitSymbol = 'pcs',
+    this.baseUnitLabel,
+    this.packagings = const [],
     required this.imagePath,
+    this.imageUrl,
     required this.active,
   });
 
@@ -98,6 +142,14 @@ class ProductItem {
   double get marginPercent => sellingPrice > 0 ? ((sellingPrice - purchasePrice) / sellingPrice) * 100 : 0.0;
 
   factory ProductItem.fromJson(Map<String, dynamic> json) {
+    final rawPacks = json['packagings'];
+    final parsedPacks = rawPacks is List
+        ? rawPacks
+            .whereType<Map<String, dynamic>>()
+            .map(ProductPackagingItem.fromJson)
+            .toList()
+        : <ProductPackagingItem>[];
+
     return ProductItem(
       id: (json['id'] as num?)?.toInt() ?? 0,
       name: json['name']?.toString() ?? '',
@@ -111,7 +163,12 @@ class ProductItem {
       tvaRate: (json['tvaRate'] as num?)?.toDouble() ?? 0.0,
       categoryId: (json['categoryId'] as num?)?.toInt(),
       category: json['category']?.toString() ?? '',
+      unit: json['unit']?.toString() ?? 'PIECE',
+      unitSymbol: json['unitSymbol']?.toString() ?? 'pcs',
+      baseUnitLabel: json['baseUnitLabel']?.toString(),
+      packagings: parsedPacks,
       imagePath: json['imagePath']?.toString(),
+      imageUrl: json['imageUrl']?.toString() ?? (json['imagePath'] != null ? json['imagePath'].toString() : null),
       active: json['active'] == true,
     );
   }

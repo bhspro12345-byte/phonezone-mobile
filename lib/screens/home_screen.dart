@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'barcode_scanner_tab.dart';
 import 'camera_capture_tab.dart';
+import 'categories_tab.dart';
 import 'dashboard_tab.dart';
 import 'products_tab.dart';
 import 'settings_tab.dart';
@@ -22,6 +23,7 @@ class _HomeScreenState extends State<HomeScreen> {
       BarcodeScannerTab(isActive: _currentIndex == 1),
       const CameraCaptureTab(),
       const ProductsTab(),
+      const CategoriesTab(),
       const SettingsTab(),
     ];
 
@@ -42,7 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(width: 10),
             const Text(
-              'PhoneZone',
+              'BHS POS',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w800,
@@ -123,6 +125,11 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icon(Icons.inventory_2_outlined),
               activeIcon: Icon(Icons.inventory_2, color: Color(0xFF818CF8)),
               label: 'Produits',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.category_outlined),
+              activeIcon: Icon(Icons.category, color: Color(0xFF818CF8)),
+              label: 'Catégories',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.settings),

@@ -21,9 +21,9 @@ class ApiService {
   bool get isLoggedIn => _token != null && _token!.isNotEmpty;
   UserSession? get currentUser => _currentUser;
 
-  static const String _prefKeyServer = 'phonezone_server_url';
-  static const String _prefKeyToken = 'phonezone_token';
-  static const String _prefKeyUser = 'phonezone_user';
+  static const String _prefKeyServer = 'blueledger_server_url';
+  static const String _prefKeyToken = 'blueledger_token';
+  static const String _prefKeyUser = 'blueledger_user';
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -93,7 +93,7 @@ class ApiService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['status'] == 'ok' || data['appName'] == 'PhoneZone';
+        return data['status'] == 'ok' || data['appName'] == 'BlueLedger';
       }
     } catch (_) {}
     return false;
@@ -123,6 +123,42 @@ class ApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<UserSession?> loginWithQrToken(String qrToken) async {
+    if (!isConnected || _serverUrl == null) return null;
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_serverUrl/api/qr-login'),
+            headers: _headers(json: true),
+            body: jsonEncode({'token': qrToken.trim()}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode == 200 && data['success'] == true) {
+        _token = data['token']?.toString();
+        _currentUser = UserSession.fromJson(data['user']);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefKeyToken, _token ?? '');
+        await prefs.setString(_prefKeyUser, jsonEncode(_currentUser!.toJson()));
+        return _currentUser;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  String? getImageUrl(String? path) {
+    if (path == null || path.trim().isEmpty) return null;
+    final clean = path.trim();
+    if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
+    if (_serverUrl == null) return null;
+    String fn = clean;
+    if (fn.contains('/') || fn.contains('\\')) {
+      fn = fn.split(RegExp(r'[/\\]')).last;
+    }
+    return '$_serverUrl/api/images/$fn';
   }
 
   Future<void> logout() async {
@@ -217,6 +253,9 @@ class ApiService {
     required double stockQuantity,
     double minStockAlert = 0,
     double tvaRate = 0,
+    String unit = 'PIECE',
+    String? baseUnitLabel,
+    List<ProductPackagingItem> packagings = const [],
     String? imagePath,
   }) async {
     if (!isConnected || _serverUrl == null) {
@@ -238,6 +277,9 @@ class ApiService {
               'stockQuantity': stockQuantity,
               'minStockAlert': minStockAlert,
               'tvaRate': tvaRate,
+              'unit': unit,
+              if (baseUnitLabel != null && baseUnitLabel.isNotEmpty) 'baseUnitLabel': baseUnitLabel,
+              'packagings': packagings.map((e) => e.toJson()).toList(),
               if (imagePath != null && imagePath.isNotEmpty) 'imagePath': imagePath,
             }),
           )
@@ -354,6 +396,9 @@ class ApiService {
     double? minSellingPrice,
     double? minStockAlert,
     double? tvaRate,
+    String? unit,
+    String? baseUnitLabel,
+    List<ProductPackagingItem>? packagings,
     String? imagePath,
   }) {
     return _sendJson(
@@ -369,6 +414,9 @@ class ApiService {
         if (minSellingPrice != null) 'minSellingPrice': minSellingPrice,
         if (minStockAlert != null) 'minStockAlert': minStockAlert,
         if (tvaRate != null) 'tvaRate': tvaRate,
+        if (unit != null) 'unit': unit,
+        if (baseUnitLabel != null) 'baseUnitLabel': baseUnitLabel,
+        if (packagings != null) 'packagings': packagings.map((e) => e.toJson()).toList(),
         if (imagePath != null) 'imagePath': imagePath,
       },
     );
@@ -861,7 +909,7 @@ class ApiService {
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) {
         final data = _decodeBody(response);
-        final path = data?['filePath']?.toString();
+        final path = data?['filePath']?.toString() ?? data?['filename']?.toString();
         if (path != null && path.isNotEmpty) return path;
       }
     } catch (_) {}
